@@ -1,0 +1,114 @@
+---
+// The slide deck of a chapter: the same Markdown as the script, showing only its <section class="slide"> blocks.
+import { getCollection, render } from "astro:content";
+import "katex/dist/katex.min.css";
+
+export async function getStaticPaths() {
+  const chapters = await getCollection("docs", (entry) => entry.id.startsWith("script/"));
+  return chapters.map((entry) => ({
+    params: { chapter: entry.id.replace("script/", "") },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const scriptUrl = `${base}/${entry.id}/`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={entry.data.description} />
+    <title>{entry.data.title} · Slides</title>
+    <noscript>
+      <style is:inline>
+        /* Without JavaScript, reveal.js does not lay out the deck: show the slides one below the other, as a page. */
+        .reveal {
+          height: auto !important;
+          overflow: visible !important;
+          font-size: 24px;
+        }
+        .reveal .slides {
+          position: static !important;
+          height: auto !important;
+          max-width: 60rem;
+          margin: 0 auto !important;
+          padding: 0 1rem;
+          pointer-events: auto;
+          perspective: none;
+        }
+        .reveal .slides > section {
+          display: block !important;
+          position: static !important;
+          padding-block: 1.5rem;
+          border-bottom: 1px solid #ccc;
+        }
+        .reveal .deck-hint {
+          display: none;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <section>
+          <h1>{entry.data.title}</h1>
+          <p>{entry.data.description}</p>
+          <p class="deck-hint">Arrow keys or swipe to move · <kbd>Esc</kbd> for the overview</p>
+          <p><a href={scriptUrl}>Read this chapter in the script</a></p>
+        </section>
+        <Content />
+      </div>
+    </div>
+    <script>
+      import Reveal from "reveal.js";
+      import "reveal.js/reveal.css";
+      import "reveal.js/theme/white.css";
+
+      new Reveal({ hash: true, slideNumber: "c/t", width: 1120, height: 700, margin: 0.06 }).initialize();
+    </script>
+    <style is:global>
+      /* Everything outside a slide block is script-only text. */
+      .reveal .slides > :not(section),
+      .reveal .sl-anchor-link {
+        display: none !important;
+      }
+      .reveal .slides section {
+        text-align: start;
+        font-size: 0.72em;
+      }
+      .reveal .slides section:first-child {
+        text-align: center;
+      }
+      .reveal h1,
+      .reveal h2,
+      .reveal h3,
+      .reveal h4 {
+        text-transform: none;
+      }
+      .reveal svg[id^="mermaid"] {
+        display: block;
+        max-width: 100%;
+        max-height: 420px;
+        height: auto;
+        margin-inline: auto;
+      }
+      .reveal .deck-hint {
+        font-size: 0.7em;
+        opacity: 0.7;
+      }
+      .reveal pre {
+        width: 100%;
+        font-size: 0.7em;
+      }
+      .reveal table {
+        font-size: 0.85em;
+      }
+    </style>
+  </body>
+</html>

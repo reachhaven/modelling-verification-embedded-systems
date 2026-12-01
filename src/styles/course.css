@@ -1,0 +1,117 @@
+/* A slide, shown inside the script as a framed summary of the surrounding text. */
+.sl-markdown-content section.slide {
+  border: 1px solid var(--sl-color-gray-5);
+  border-inline-start: 4px solid var(--sl-color-accent);
+  border-radius: 0.5rem;
+  padding: 0.25rem 1.25rem 1rem;
+}
+
+/* Diagrams are rendered once at build time in a light theme, so give them a light ground in both themes. */
+.sl-markdown-content svg[id^="mermaid"] {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.sl-markdown-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+
+/*
+ * An inline formula wider than the column scrolls sideways inside its paragraph, so the page keeps its width. Only
+ * blocks that hold a formula become scroll containers, and a scroll container whose content fits looks as before.
+ * A tight list scrolls as a whole, because Chrome drops the outside marker of a list item that is a scroll container.
+ * In a loose list (Starlight's rule, mirrored here) the text sits in paragraphs, and in a self-test question, once its
+ * script has run, in buttons.
+ */
+.sl-markdown-content
+  :is(
+    p,
+    :is(ol, ul):not(:has(> li > :not(a, strong, em, del, span, input, code, br, script, ol, ul))),
+    quiz-question li > button
+  ):has(.katex) {
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  /*
+   * A scroll container clips at its padding edge, and the ink of a formula reaches a little past its line box: the
+   * label over an arrow, an italic letter at the end of a line. So the box bleeds out on every side, and negative
+   * margins and a shift upwards take the bleed back, leaving the text where it was. Negative margins add to the
+   * margins they collapse with, so this holds whatever the gaps around the block are. A list keeps its own padding for
+   * the markers, a button has padding of its own, and the last child of a loose list item keeps the margin Starlight
+   * gives it, so these do without.
+   */
+  &:is(p, ol, ul):not(li > :last-child) {
+    --bleed: 0.25em;
+    position: relative;
+    inset-block-start: calc(-1 * var(--bleed));
+    margin-block-end: calc(-2 * var(--bleed));
+    margin-inline-end: calc(-1 * var(--bleed));
+    padding-block: var(--bleed);
+    padding-inline-end: var(--bleed);
+  }
+  &:is(p):not(li > :last-child) {
+    margin-inline-start: calc(-1 * var(--bleed));
+    padding-inline-start: var(--bleed);
+  }
+}
+
+/* Exercises and their worked solutions. */
+.sl-markdown-content details {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+.sl-markdown-content details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Self-test questions. Without JavaScript they stay a numbered list with a collapsed explanation. */
+quiz-question {
+  display: block;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1.25rem 1rem;
+}
+quiz-question ol {
+  list-style: none;
+  padding-inline-start: 0;
+}
+quiz-question li > button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.375rem;
+  background: var(--sl-color-bg);
+}
+quiz-question li > button:hover {
+  border-color: var(--sl-color-accent);
+}
+quiz-question li[data-result="correct"] > button {
+  border-color: var(--sl-color-green);
+  background: var(--sl-color-green-low);
+}
+quiz-question li[data-result="wrong"] > button {
+  border-color: var(--sl-color-red);
+  background: var(--sl-color-red-low);
+}
+quiz-question [role="status"] {
+  font-weight: 600;
+  min-height: 1.5em;
+}
+quiz-score {
+  display: block;
+  font-weight: 600;
+}

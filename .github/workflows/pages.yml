@@ -1,0 +1,68 @@
+name: Course and verification kit
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      # The check steps, from here to the test of the packed tarball, are kept the same in pages.yml and release.yml,
+      # so that a release passes the checks every push passes. The steps below run the dependencies' install scripts,
+      # which have no use for the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # What this job and the release job build is published, the site here and the package there, so nothing
+      # restored from the cache of other runs goes into it. The checks take minutes; the cache would save seconds.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The model checker behind `quint verify --backend tlc` runs on Java.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # The site build draws its diagrams in Chromium, and the browser tests use it too.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npx playwright test
+      - run: npm pack
+      # The tarball as it ships, installed into a new project with the Quint version the install commands name:
+      # `init` copies the starter from it, and the starter's tests that need no Java pass against it.
+      - name: Test the packed tarball in a new project
+        run: |
+          tarball="$PWD/$(ls mves-check-*.tgz)"
+          project="$RUNNER_TEMP/smoke"
+          mkdir "$project"
+          cd "$project"
+          npm init -y
+          npm install --save-dev --no-audit --no-fund "$tarball" @informalsystems/quint@0.35
+          npx mves-check init models/airlock
+          node --test --test-name-pattern "controller|chart" models/airlock/airlock.test.mts
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: site
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy the course
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

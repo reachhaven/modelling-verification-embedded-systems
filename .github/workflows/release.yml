@@ -1,0 +1,89 @@
+name: Release
+on:
+  push:
+    # Plain versions only: npm makes whatever it publishes the `latest` version, a prerelease too.
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      # The check steps, from here to the test of the packed tarball, are kept the same in pages.yml and release.yml,
+      # so that a release passes the checks every push passes. Only the release adds the whole history, to tell
+      # whether the tagged commit is on main, and the check of the tag. The steps below run the dependencies' install
+      # scripts, which have no use for the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # What this job and the pages job build is published, the package here and the site there, so nothing
+      # restored from the cache of other runs goes into it. The checks take minutes; the cache would save seconds.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # A wrong tag stops here, before the long checks.
+      - name: Check that the tag names the version in package.json, on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag $TAG does not match the version $version in package.json. Tag the release v$version."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tag $TAG points at a commit that is not on main. Tag a commit of main."
+            exit 1
+          fi
+      # The model checker behind `quint verify --backend tlc` runs on Java.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # The site build draws its diagrams in Chromium, and the browser tests use it too.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npx playwright test
+      - run: npm pack
+      # The tarball as it ships, installed into a new project with the Quint version the install commands name:
+      # `init` copies the starter from it, and the starter's tests that need no Java pass against it.
+      - name: Test the packed tarball in a new project
+        run: |
+          tarball="$PWD/$(ls mves-check-*.tgz)"
+          project="$RUNNER_TEMP/smoke"
+          mkdir "$project"
+          cd "$project"
+          npm init -y
+          npm install --save-dev --no-audit --no-fund "$tarball" @informalsystems/quint@0.35
+          npx mves-check init models/airlock
+          node --test --test-name-pattern "controller|chart" models/airlock/airlock.test.mts
+      # The file tested above is the file the publish job publishes.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package
+          path: mves-check-*.tgz
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    # The OIDC token that npm exchanges for a publish token is available to this job only. It runs no code
+    # of the repository or of its dependencies: only npm, on the tarball that passed the checks.
+    permissions:
+      id-token: write
+    # The trusted publisher on npmjs.com names this environment, and the environment admits release tags only.
+    environment: npm
+    steps:
+      # Trusted publishing needs npm 11.5.1 or later, which Node.js 24.5 and later bring.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
+      # Published through trusted publishing from a public repository, the package gets its provenance statement without --provenance.
+      - run: npm publish ./mves-check-*.tgz

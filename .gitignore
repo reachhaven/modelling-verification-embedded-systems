@@ -1,0 +1,8 @@
+node_modules/
+dist/
+site/
+.astro/
+*.tgz
+test-results/
+playwright-report/
+_apalache-out/

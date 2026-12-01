@@ -1,0 +1,38 @@
+---
+title: Modelling and Verification of Embedded Systems
+description: An independent open course on transition systems, temporal properties and model checking, with a lab that applies them to TypeScript.
+template: splash
+hero:
+  tagline: Describe a system as states and steps, say precisely what it must never do and what it must eventually do, and let a model checker search every behaviour for a counterexample.
+  actions:
+    - text: Start with Chapter 1
+      link: /modelling-verification-embedded-systems/script/01-why-verify/
+      icon: right-arrow
+    - text: Verify a TypeScript workflow
+      link: /modelling-verification-embedded-systems/lab/01-verify-typescript/
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+<CardGrid>
+  <Card title="Script" icon="open-book">
+    Nine chapters of lecture notes with definitions, worked examples and exercises with solutions. Start anywhere from
+    the sidebar.
+  </Card>
+  <Card title="Slides" icon="laptop">
+    Every chapter has a slide deck built from the same source as the script, so the two never disagree.
+  </Card>
+  <Card title="Tests" icon="approve-check">
+    A self-test for every chapter. Each answer comes with the reasoning behind it.
+  </Card>
+  <Card title="Lab" icon="rocket">
+    Apply the course to TypeScript with mves-check, the npm package that comes with it: model a workflow in Quint,
+    check it exhaustively with TLC, replay the model's walks against the real code, and generate the state chart for
+    your documentation. Its agent skill lets coding agents do the same in your project.
+  </Card>
+</CardGrid>
+
+The script, the slides and the tests are for anyone who wants to learn the methods. The lab and the package are for developers, and their coding agents, who apply them to a TypeScript project.
+
+This is an independent course. Its choice of topics was inspired by the lecture of Prof. Dr. Majid Zamani at the Technical University of Munich. See [sources, credits and licence](/modelling-verification-embedded-systems/credits/) for what it is based on.

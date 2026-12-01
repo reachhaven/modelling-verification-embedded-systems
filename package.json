@@ -1,0 +1,65 @@
+{
+  "name": "mves-check",
+  "version": "0.1.0",
+  "description": "Model-check a Quint specification with TLC, replay its traces against your TypeScript code, and generate state charts for the docs. Ships an agent skill.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reachhaven/modelling-verification-embedded-systems.git"
+  },
+  "homepage": "https://reachhaven.github.io/modelling-verification-embedded-systems/",
+  "keywords": [
+    "formal-verification",
+    "model-checking",
+    "model-based-testing",
+    "quint",
+    "tla+",
+    "agent-skill"
+  ],
+  "bin": {
+    "mves-check": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build:kit": "tsc -p tsconfig.build.json",
+    "build:site": "astro build",
+    "typecheck": "npm run build:kit && tsc --noEmit",
+    "test": "npm run build:kit && node --test \"test/*.test.ts\" \"examples/**/*.test.mts\"",
+    "check": "npm run typecheck && npm test && npm run build:site",
+    "prepack": "npm run build:kit"
+  },
+  "peerDependencies": {
+    "@informalsystems/quint": "^0.35.0"
+  },
+  "devDependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/starlight": "^0.43.2",
+    "@informalsystems/quint": "^0.35.0",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24",
+    "astro": "^7.4.13",
+    "katex": "^0.16.47",
+    "playwright": "^1.65.1",
+    "rehype-katex": "^7.0.1",
+    "rehype-mermaid": "^3.0.0",
+    "remark-math": "^6.0.0",
+    "reveal.js": "^6.0.2",
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1"
+  }
+}
