@@ -22,8 +22,8 @@ import {
   transitionTable,
   updateDocument,
   variablesLabel,
-} from "mves-check";
-import type { Driver, Trace } from "mves-check";
+} from "@reachhaven/mves-check";
+import type { Driver, Trace } from "@reachhaven/mves-check";
 import { canonical } from "../lib/canonical.ts";
 import { runQuint } from "../lib/quint.ts";
 import { writeWalks } from "../lib/stored.ts";

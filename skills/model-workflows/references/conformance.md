@@ -8,8 +8,8 @@ A verified model says nothing about the code until something ties them together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverage, replay, simulate } from "mves-check";
-import type { Driver } from "mves-check";
+import { coverage, replay, simulate } from "@reachhaven/mves-check";
+import type { Driver } from "@reachhaven/mves-check";
 import { AirlockController } from "./airlock.mts";
 
 // The model next to this test, whatever folder the test runs from.
@@ -110,7 +110,7 @@ The same option adapts shapes: return from `expected` whatever `observe` returns
 - Random walks reach every state long before every transition, and how many walks it takes depends on how deep the rarest steps lie, not on the number of states alone. Start with the numbers of `verify` in the test, raise `traces` and `maxSteps` until `coverage` equals them or stops growing, assert what you reach, and state the ratio in the report when it falls short.
 - A fixed `seed` makes the traces reproducible for one Quint version. Pin the Quint version in `package.json`.
 
-What `simulate` reached with the plain `step` action, seed 42 for the airlock and the gift card and seed 7 for the lease. The gift card is a model of a card with a balance of 2, one reservation of 1 or 2 at a time, and a freeze switch, in which a reservation of 2 empties the card early. Its model and its class are in the `mves-check` repository, under `test/fixtures/`:
+What `simulate` reached with the plain `step` action, seed 42 for the airlock and the gift card and seed 7 for the lease. The gift card is a model of a card with a balance of 2, one reservation of 1 or 2 at a time, and a freeze switch, in which a reservation of 2 empties the card early. Its model and its class are in the repository of this package, under `test/fixtures/`:
 
 | Model | Reachable states and transitions (`verify`) | Walks × steps | States and transitions reached |
 | --- | --- | --- | --- |
@@ -163,7 +163,7 @@ Simulating thousands of walks takes time on every test run (8000 walks of 40 ste
 
 ```ts
 import { fileURLToPath } from "node:url";
-import { replay, storedWalks } from "mves-check";
+import { replay, storedWalks } from "@reachhaven/mves-check";
 
 // The files next to this test, whatever folder the test runs from.
 const spec = fileURLToPath(new URL("./design.qnt", import.meta.url));

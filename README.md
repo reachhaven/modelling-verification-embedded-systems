@@ -10,7 +10,7 @@ The [lab](https://reachhaven.github.io/modelling-verification-embedded-systems/l
 ## Verify a TypeScript workflow
 
 ```sh
-npm install --save-dev mves-check @informalsystems/quint@0.35
+npm install --save-dev @reachhaven/mves-check @informalsystems/quint@0.35
 npx mves-check init models/airlock
 node --test models/airlock/airlock.test.mts
 ```
@@ -61,8 +61,8 @@ A check that holds is a statement about the model, within the bounds the model w
 The package ships the workflow as an [Agent Skill](https://agentskills.io/): when to model, how to write the model, how to read a counterexample, how to tie the model to the code, and what to report.
 
 ```sh
-npx mves-check install-skill claude   # into .claude/skills/model-workflows
-npx mves-check install-skill agents   # into .agents/skills/model-workflows
+npx @reachhaven/mves-check install-skill claude   # into .claude/skills/model-workflows
+npx @reachhaven/mves-check install-skill agents   # into .agents/skills/model-workflows
 ```
 
 Other agents can read [`skills/model-workflows/SKILL.md`](skills/model-workflows/SKILL.md) directly. To make agents reach for it, add a line like this to the project's `AGENTS.md`:

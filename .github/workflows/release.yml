@@ -53,7 +53,7 @@ jobs:
       # `init` copies the starter from it, and the starter's tests that need no Java pass against it.
       - name: Test the packed tarball in a new project
         run: |
-          tarball="$PWD/$(ls mves-check-*.tgz)"
+          tarball="$PWD/$(ls reachhaven-mves-check-*.tgz)"
           project="$RUNNER_TEMP/smoke"
           mkdir "$project"
           cd "$project"
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package
-          path: mves-check-*.tgz
+          path: reachhaven-mves-check-*.tgz
           if-no-files-found: error
   publish:
     needs: verify
@@ -86,4 +86,7 @@ jobs:
         with:
           name: package
       # Published through trusted publishing from a public repository, the package gets its provenance statement without --provenance.
-      - run: npm publish ./mves-check-*.tgz
+      # npm publishes a scoped package as private unless told otherwise: its first publish then fails for an
+      # organization without a paid plan, and hides the package for one with it. The publishConfig of package.json
+      # asks for public access too; --access public keeps the release from resting on that one setting.
+      - run: npm publish --access public ./reachhaven-mves-check-*.tgz

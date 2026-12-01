@@ -1,5 +1,5 @@
 {
-  "name": "mves-check",
+  "name": "@reachhaven/mves-check",
   "version": "0.1.0",
   "description": "Model-check a Quint specification with TLC, replay its traces against your TypeScript code, and generate state charts for the docs. Ships an agent skill.",
   "type": "module",
@@ -33,6 +33,9 @@
   ],
   "engines": {
     "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "dev": "astro dev",

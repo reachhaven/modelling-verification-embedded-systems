@@ -12,7 +12,7 @@ A lease service grants a lease to one worker at a time and may let it time out w
 
 The test needs Node.js 22.18 or later, and its three model-checking tests need Java 21 or later. How to run it depends on where the files are.
 
-- In a project that installed `mves-check`, copy the example out of the package and run it from the root of your project: `cp -r node_modules/mves-check/examples/lease models/lease`, then `node --test models/lease/lease.test.mts`.
+- In a project that installed `@reachhaven/mves-check`, copy the example out of the package and run it from the root of your project: `cp -r node_modules/@reachhaven/mves-check/examples/lease models/lease`, then `node --test models/lease/lease.test.mts`.
 - In a clone of this repository, build the package first, because the test imports it by name: run `npm ci` and `npm run build:kit`, then `node --test examples/lease/lease.test.mts`.
 
 ## What the model allows

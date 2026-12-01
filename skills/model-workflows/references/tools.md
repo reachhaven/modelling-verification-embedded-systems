@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Type-check and simulate a model, produce traces | [Quint](https://quint.sh/) (`@informalsystems/quint`, 0.35) | Node.js only, with the default `typescript` simulator |
 | Check every reachable state, and temporal properties | [TLC](https://github.com/tlaplus/tlaplus), run through `quint verify --backend tlc` | Java 21 or later. The first run downloads the Apalache distribution that carries TLC into `~/.quint` |
-| Replay traces against code, charts, document blocks | `mves-check` | Node.js 22.18 or later, which runs TypeScript tests (`.mts`) without a build step. No other dependency |
+| Replay traces against code, charts, document blocks | mves-check (`@reachhaven/mves-check`) | Node.js 22.18 or later, which runs TypeScript tests (`.mts`) without a build step. No other dependency |
 
 `verify` runs the model checker once for the invariants and the module's own observations, once more per temporal property and per observation of a named instance (`a::name`), and, when one of several invariants is violated, once per invariant (so that each gets its own shortest counterexample) and once for the observations. Without invariants and without observations of the module's own, as for a temporal property alone or `--expect-violation` of a temporal property, the first run would check nothing and is left out: the run of the temporal property explores the same states and gives their numbers. Where TLC stops at a violation before it has explored every state, the result has no numbers; it does so for a property of the form `always(p)`, which it checks like an invariant. Each run starts a Java service to translate the model, which costs most of the time: on a machine with 10 cores and a load average below 1.2, one run took 41 to 47 seconds whether the model had 8 states or 224. Measured with `mves-check verify`:
 
@@ -69,7 +69,7 @@ verify(spec: string, options?: {
 
 ```ts
 import { fileURLToPath } from "node:url";
-import { evidenceTable, updateDocument, verify } from "mves-check";
+import { evidenceTable, updateDocument, verify } from "@reachhaven/mves-check";
 
 // The files next to this test, whatever folder the test runs from.
 const spec = fileURLToPath(new URL("./airlock.qnt", import.meta.url));
@@ -94,7 +94,7 @@ The exit codes of `mves-check`:
 `stateChart` and `transitionTable` draw one box per label of a state. The default label, `variablesLabel()`, shows every variable as `name = value`, with the value as `readable` writes it: a variant as `Held(1)`, a set as `{1, 2}`, a map as `{a: 1}`, a record as `{balance: 1, frozen: true}`. `variablesLabel(["hold", "seen"])` shows only those variables, the label of `mves-check chart --vars hold,seen`, so a test draws the chart the command draws:
 
 ```ts
-import { stateChart, transitionTable, variablesLabel } from "mves-check";
+import { stateChart, transitionTable, variablesLabel } from "@reachhaven/mves-check";
 
 const label = variablesLabel(["holder"]);
 const blocks = { chart: "```mermaid\n" + stateChart(walks, { label }) + "\n```", transitions: transitionTable(walks, { label }) };

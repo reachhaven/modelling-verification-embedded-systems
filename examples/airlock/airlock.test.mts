@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverage, evidenceTable, replay, simulate, stateChart, updateDocument, verify } from "mves-check";
-import type { Driver } from "mves-check";
+import { coverage, evidenceTable, replay, simulate, stateChart, updateDocument, verify } from "@reachhaven/mves-check";
+import type { Driver } from "@reachhaven/mves-check";
 import { AirlockController } from "./airlock.mts";
 
 const spec = fileURLToPath(new URL("./airlock.qnt", import.meta.url));

@@ -2,7 +2,7 @@
 name: model-workflows
 description: Model a stateful TypeScript feature as a transition system in Quint, check its rules exhaustively with the TLC model checker, replay the model's traces against the real code, and generate the state chart for the docs. Use when a change touches a lifecycle, a multi-step user flow, retries, expiry, or the order of steps between several actors, or when asked to "model this", "verify this flow", "prove this invariant", "can these steps happen in a bad order", or to document states and transitions.
 license: MIT
-compatibility: Needs Node.js 22.18 or later and the npm packages mves-check and @informalsystems/quint 0.35. Exhaustive checks need Java 21 or later and download the model checker on first use.
+compatibility: Needs Node.js 22.18 or later and the npm packages @reachhaven/mves-check and @informalsystems/quint 0.35. Exhaustive checks need Java 21 or later and download the model checker on first use.
 ---
 
 # Model a workflow, check it, and tie it to the code
@@ -14,7 +14,7 @@ Do not use it for a pure function of its inputs (write a property-based test), f
 ## Setup
 
 ```sh
-npm install --save-dev mves-check @informalsystems/quint@0.35
+npm install --save-dev @reachhaven/mves-check @informalsystems/quint@0.35
 npx mves-check init models/airlock   # a complete, runnable starter to copy from
 node --test models/airlock/airlock.test.mts
 ```

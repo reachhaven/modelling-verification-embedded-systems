@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverage, replay, simulate, stateChart, transitionTable, updateDocument, verify } from "mves-check";
-import type { Driver } from "mves-check";
+import { coverage, replay, simulate, stateChart, transitionTable, updateDocument, verify } from "@reachhaven/mves-check";
+import type { Driver } from "@reachhaven/mves-check";
 import { LeaseService, Store, Worker } from "./lease.mts";
 
 const spec = fileURLToPath(new URL("./lease.qnt", import.meta.url));

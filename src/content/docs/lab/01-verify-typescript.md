@@ -12,7 +12,7 @@ The lab uses three tools.
 - `mves-check`, the small package in this repository, to read the results, replay model traces against code and generate documentation.
 
 ```sh
-npm install --save-dev mves-check @informalsystems/quint@0.35
+npm install --save-dev @reachhaven/mves-check @informalsystems/quint@0.35
 npx mves-check init models/airlock
 ```
 
@@ -111,8 +111,8 @@ A proof about a model says nothing about code until something connects the two. 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverage, replay, simulate } from "mves-check";
-import type { Driver } from "mves-check";
+import { coverage, replay, simulate } from "@reachhaven/mves-check";
+import type { Driver } from "@reachhaven/mves-check";
 import { AirlockController } from "./airlock.mts";
 
 // The model next to this test, whatever folder the test runs from.
@@ -164,7 +164,7 @@ The model already defines the states and the transitions formally. A chart drawn
 
 ```ts
 import { fileURLToPath } from "node:url";
-import { stateChart, updateDocument } from "mves-check";
+import { stateChart, updateDocument } from "@reachhaven/mves-check";
 
 const readme = fileURLToPath(new URL("./README.md", import.meta.url));
 const chart = stateChart(traces, {
@@ -198,7 +198,7 @@ The label function is a projection in the sense of Chapter 2: several model stat
 The second example in the package, a lease with fencing tokens, has a property about the future: a held lease is eventually free again. Checked as written, it fails, and the counterexample ends in `stuttering`: a worker takes the lease and then nothing happens for ever. That is the situation of [Chapter 4](../../script/04-linear-time-properties/): a liveness property refuted by an infinite behaviour. Stated under the assumption that the service lets leases time out, `weakFair(expire, vars) implies always(eventually(holder == Nobody))`, it holds in all 224 states.
 
 ```sh
-npx mves-check verify node_modules/mves-check/examples/lease/lease.qnt --main leaseDesign --temporal leaseIsFreedAgainIfLeasesExpire
+npx mves-check verify node_modules/@reachhaven/mves-check/examples/lease/lease.qnt --main leaseDesign --temporal leaseIsFreedAgainIfLeasesExpire
 ```
 
 ## What a pass means

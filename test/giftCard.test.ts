@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { coverage, replay, simulate, verify } from "mves-check";
-import type { Driver, Trace } from "mves-check";
+import { coverage, replay, simulate, verify } from "@reachhaven/mves-check";
+import type { Driver, Trace } from "@reachhaven/mves-check";
 import { GiftCard } from "./fixtures/giftCard.ts";
 
 const spec = fileURLToPath(new URL("./fixtures/giftCard.qnt", import.meta.url));

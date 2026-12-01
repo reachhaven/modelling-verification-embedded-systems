@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { verify } from "mves-check";
+import { verify } from "@reachhaven/mves-check";
 
 const spec = fileURLToPath(new URL("./fixtures/counters.qnt", import.meta.url));
 const fan = fileURLToPath(new URL("./fixtures/fan.qnt", import.meta.url));
