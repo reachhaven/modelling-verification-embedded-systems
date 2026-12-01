@@ -46,7 +46,7 @@ Pushing a tag `vX.Y.Z` publishes the package to npm through `.github/workflows/r
 
 ### One-time setup
 
-The owner does this once, in this order. The checks in the workflow catch mistakes. The tag ruleset and the environment are what keep anyone else from publishing.
+The owner does this once, in this order. The checks in the workflow catch mistakes. The tag ruleset and the environment are what keep anyone else from publishing, so both exist before the first `v*` tag is pushed.
 
 On GitHub, in the repository settings:
 
@@ -55,7 +55,8 @@ On GitHub, in the repository settings:
 
 On npmjs.com, signed in to an account with two-factor authentication:
 
-3. **Publish the first version by hand.** npm adds a trusted publisher only to a package that exists. Push the tag `v0.1.0` as for a release. The run checks the package and keeps the tarball as its artifact `package`. Its publish job fails, because npm does not know the workflow yet; with a required reviewer, reject that job instead. Download the tarball with `gh run download <run-id> --name package` and publish it with `npm publish ./mves-check-0.1.0.tgz`. This version has no provenance statement, which only a publish from CI carries.
-4. **Add the trusted publisher** when the next release is ready, because it expires unless a publish through it succeeds within two days. In the package's settings, under Trusted publishing, choose GitHub Actions and enter the organization `reachhaven`, the repository `modelling-verification-embedded-systems`, the workflow filename `release.yml` and the environment `npm`, and allow `npm publish`. With npm 11.15 or later, `npm trust github mves-check --file release.yml --repository reachhaven/modelling-verification-embedded-systems --environment npm --allow-publish` does the same.
-5. **Release the next version** as described above, within those two days.
+3. **Publish a placeholder by hand.** Version 0.0.0 is a placeholder without code that reserves the name, published by hand because npm adds a trusted publisher only to a package that already exists. Its folder, outside the repository, holds the license, a README that says the version only reserves the name and that the first release is 0.1.0, and a `package.json` with the name, the version `0.0.0` and the `license` and `repository` of the real one. Publish it from there with `npm publish`, then give the organization's team access: `npm access grant read-write reachhaven:developers mves-check`.
+4. **Add the trusted publisher** right after, because it expires unless a publish through it succeeds within two days. In the package's settings, under Trusted publishing, choose GitHub Actions and enter the organization `reachhaven`, the repository `modelling-verification-embedded-systems`, the workflow filename `release.yml` and the environment `npm`, and allow `npm publish`. With npm 11.15 or later, `npm trust github mves-check --file release.yml --repository reachhaven/modelling-verification-embedded-systems --environment npm --allow-publish` does the same.
+5. **Release 0.1.0** within those two days. `package.json` already names 0.1.0, so tag a commit of `main` and push the tag `v0.1.0` as in step 2 of a release. The run publishes 0.1.0 through the trusted publisher, so the first real version carries a provenance statement, as every later one does.
 6. **Disallow tokens.** In the package's settings, under Publishing access, choose "Require two-factor authentication and disallow tokens". Trusted publishing keeps working.
+7. **Deprecate the placeholder:** `npm deprecate mves-check@0.0.0 "Placeholder that reserved the name. Use 0.1.0 or later."`
