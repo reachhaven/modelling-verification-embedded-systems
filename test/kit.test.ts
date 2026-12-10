@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -25,9 +26,10 @@ import {
 } from "@reachhaven/mves-check";
 import type { Driver, Trace } from "@reachhaven/mves-check";
 import { canonical } from "../lib/canonical.ts";
-import { runQuint } from "../lib/quint.ts";
+import { readJson, runQuint } from "../lib/quint.ts";
 import { writeWalks } from "../lib/stored.ts";
-import { parseTlc } from "../lib/verify.ts";
+import { parseTlc, parseVeil, verify } from "../lib/verify.ts";
+import type { VeilOutput } from "../lib/verify.ts";
 
 const unit = { "#tup": [] };
 const variant = (tag: string, value: unknown = unit) => ({ tag, value });
@@ -795,6 +797,176 @@ test("a violated temporal property keeps the state-space size and shows where th
   assert.deepEqual(report.counterexample.map((step) => step.action), ["init", 'write("b")', "stuttering"]);
 });
 
+/**
+ * What `quint verify --backend veil --out NAME.json --out-itf NAME.itf.json` wrote for a model of fixtures/, and the
+ * exit code it gave: Quint 0.35.0 in fixtures/veil/, and the release 0.35.0-haven.4 of the fork reachhaven/quint, run
+ * with `--mbt` as `verify` runs it, and without it where Quint refuses it, in fixtures/veil/haven.4/. The results are
+ * cut to the fields that `parseVeil` reads and `violated`; the traces are whole. Each test names the model and the
+ * arguments.
+ */
+const veilRun = async (name: string, code: number): Promise<VeilOutput> => ({
+  code,
+  result: await readJson(fixture(`veil/${name}.json`)),
+  trace: await readJson(fixture(`veil/${name}.itf.json`)),
+});
+
+test("a clean Veil run of Quint 0.35.0 gives the number of states and the observations reached, and no transitions", async () => {
+  // counters.qnt, module pair: --invariant a::withinLimit,b::withinLimit --search-observations
+  const run = await veilRun("pair", 0);
+  assert.deepEqual(parseVeil(run, { variables: [{ name: "a::count" }, { name: "b::count" }], actions: [] }, "counters.qnt"), {
+    violated: false,
+    states: 4,
+    counterexample: [],
+    reached: ["equal"],
+  });
+});
+
+test("a Veil counterexample of Quint 0.35.0 names the variables as the module does, writes values as readable does, and names no action", async () => {
+  // fan.qnt, module fanUnlimited: --invariant neverFast
+  const report = parseVeil(await veilRun("fanUnlimited-neverFast", 1), { variables: [{ name: "speed" }, { name: "setter" }], actions: [{ name: "setSpeed" }] }, "fan.qnt");
+  assert.deepEqual([report.violated, report.states], [true, undefined]);
+  assert.deepEqual(report.counterexample, [
+    { action: "init", state: { speed: "Off", setter: "Nobody" } },
+    { action: "step", state: { speed: "Fast", setter: "SetBy(bob)" } },
+  ]);
+});
+
+test("a Veil counterexample that loops ends with the state it returns to, numbered from 1 as TLC numbers it", async () => {
+  // counters.qnt, module ticker: --no-invariant --temporal alwaysBelowTwo
+  const report = parseVeil(await veilRun("ticker-alwaysBelowTwo", 1), { variables: [{ name: "n" }], actions: [] }, "counters.qnt");
+  assert.deepEqual(
+    report.counterexample.map((step) => step.state.n ?? step.action),
+    ["0", "1", "2", "0", "1", "2", "back to state 4"],
+  );
+});
+
+test("a clean Veil run of Quint 0.35.0-haven.4 also gives the transitions, and the depth as TLC with one worker counts it", async () => {
+  // counters.qnt, module pair: --invariant a::withinLimit,b::withinLimit --search-observations. TLC gives 4, 4 and 4.
+  const run = await veilRun("haven.4/pair", 0);
+  assert.deepEqual(parseVeil(run, { variables: [{ name: "a::count" }, { name: "b::count" }], actions: [] }, "counters.qnt"), {
+    violated: false,
+    states: 4,
+    transitions: 4,
+    depth: 4,
+    counterexample: [],
+    reached: ["equal"],
+  });
+});
+
+test("a Veil counterexample of Quint 0.35.0-haven.4 names the action of each step and the values its nondets picked", async () => {
+  // fan.qnt, module fanUnlimited: --invariant neverFast. The step picks `who` and `s`, then calls setSpeed(who, s).
+  const fan = parseVeil(await veilRun("haven.4/fanUnlimited-neverFast", 1), { variables: [{ name: "speed" }, { name: "setter" }], actions: [{ name: "setSpeed" }] }, "fan.qnt");
+  assert.deepEqual(fan.counterexample, [
+    { action: "init", state: { speed: "Off", setter: "Nobody" } },
+    { action: "step(s = Fast, who = bob)", state: { speed: "Fast", setter: "SetBy(bob)" } },
+  ]);
+  // airlock.qnt, module airlockNoInterlock: --invariant neverBothOpen. Its step is `any` of the actions.
+  const variables = ["inner", "outer", "chamber", "last"].map((name) => ({ name }));
+  const airlock = parseVeil(await veilRun("haven.4/airlockNoInterlock-neverBothOpen", 1), { variables, actions: [{ name: "openOuter" }, { name: "openInner" }] }, "airlock.qnt");
+  assert.deepEqual(airlock.counterexample.map((step) => step.action), ["init", "openOuter", "openInner"]);
+  assert.deepEqual(airlock.counterexample[2]?.state, { inner: "Open", outer: "Open", chamber: "Cabin", last: "Accepted" });
+});
+
+test("a Veil run without a verdict fails with Quint's reason", async () => {
+  const fails = (run: VeilOutput, message: RegExp): void => {
+    assert.throws(() => parseVeil(run, { variables: [{ name: "n" }], actions: [] }, "counters.qnt"), message);
+  };
+  // counters.qnt, module ticker: --state-constraints 'n < 3'
+  fails(await veilRun("refused", 1), /^Error: Cannot check counters\.qnt with Veil: the Veil backend takes a state constraint by the name of a definition, not n < 3$/);
+  // counters.qnt, module ticker: --invariant noSuchInvariant
+  fails(await veilRun("unknown-invariant", 1), /with Veil: Argument error\n\[QNT404\] Name 'noSuchInvariant' not found \(given with --invariant\)$/);
+  // counters.qnt, module ticker: --invariant belowTwo, with its trace left out
+  fails(await veilRun("ticker-belowTwo", 1), /Veil found a violation in counters\.qnt, but Quint wrote no counterexample\./);
+  fails({ code: 1, result: undefined, trace: undefined }, /Cannot check counters\.qnt with Veil: Quint wrote no result\./);
+  // A search for observations that fails after a clean run of the invariants: Quint keeps the status of that run and
+  // exits with 1 (`searchObservationsOnceVerified` in Quint 0.35).
+  const failedSearch = { status: "ok", exploredStates: 3, message: "observation search failed: the checker was stopped", errors: [] };
+  fails({ code: 1, result: failedSearch, trace: undefined }, /with Veil: observation search failed: the checker was stopped$/);
+  // An error with the place it refers to, shaped as `quint verify test/fixtures/broken.qnt --backend veil --out` writes it.
+  const located = { message: "parsing failed", errors: [{ explanation: "[QNT000] mismatched input", locs: [{ source: "broken.qnt", start: { line: 3, col: 0 } }] }] };
+  fails({ code: 1, result: located, trace: undefined }, /with Veil: parsing failed\nbroken\.qnt:4:1: \[QNT000\] mismatched input$/);
+});
+
+/** Recorded Veil runs of fixtures/veil/ of one model, with the arguments they were made with, such as `--invariant x`. */
+interface RecordedRuns {
+  args: string;
+  mbt?: string;
+  plain: string;
+}
+
+/**
+ * Runs `work` in a project whose Quint, which `verify` takes from the working directory, answers `quint verify` with a
+ * recorded Veil run: `runs.mbt` when it gets `--mbt`, and `runs.plain` when it does not. It refuses a run without
+ * `runs.args`. Without `runs.mbt`, its help does not list `--mbt`, and it refuses the option as Quint 0.35.0 does in a
+ * German locale. Every other command goes to the real Quint.
+ */
+async function withRecordedVeil<T>(runs: RecordedRuns, work: () => Promise<T>): Promise<T> {
+  const manifest = createRequire(import.meta.url).resolve("@informalsystems/quint/package.json");
+  const real = join(dirname(manifest), (JSON.parse(await readFile(manifest, "utf8")) as { bin: { quint: string } }).bin.quint);
+  const project = await mkdtemp(join(tmpdir(), "mves-quint-"));
+  const home = join(project, "node_modules", "@informalsystems", "quint");
+  await mkdir(home, { recursive: true });
+  await writeFile(join(project, "package.json"), "{}");
+  await writeFile(join(home, "package.json"), JSON.stringify({ name: "@informalsystems/quint", bin: { quint: "cli.cjs" } }));
+  await writeFile(
+    join(home, "cli.cjs"),
+    `const { spawnSync } = require("node:child_process");
+const { copyFileSync, existsSync } = require("node:fs");
+const runs = ${JSON.stringify(runs)};
+const args = process.argv.slice(2);
+if (args[0] !== "verify") process.exit(spawnSync(process.execPath, [${JSON.stringify(real)}, ...args], { stdio: "inherit" }).status ?? 1);
+if (args.includes("--help")) {
+  console.log(runs.mbt ? "  --mbt   (experimental) with --backend veil, whether to produce" : "  --out   output file");
+  process.exit(0);
+}
+if (!runs.mbt && args.includes("--mbt")) {
+  console.error("Unbekanntes Argument: mbt");
+  process.exit(1);
+}
+if (!args.join(" ").includes(runs.args)) {
+  console.error("The recorded runs check " + runs.args + ", not " + args.join(" "));
+  process.exit(2);
+}
+const run =${JSON.stringify(fixture("veil"))} + "/" + (args.includes("--mbt") ? runs.mbt : runs.plain);
+copyFileSync(run + ".json", args[args.indexOf("--out") + 1]);
+if (existsSync(run + ".itf.json")) copyFileSync(run + ".itf.json", args[args.indexOf("--out-itf") + 1]);
+process.exit(1);
+`,
+  );
+  const cwd = process.cwd();
+  process.chdir(project);
+  try {
+    return await work();
+  } finally {
+    process.chdir(cwd);
+    await rm(project, { recursive: true, force: true });
+  }
+}
+
+test("verify asks Veil for the action names where Quint has the option, and leaves it out where it does not", { timeout: 120_000 }, async () => {
+  // fan.qnt, module fanUnlimited: --invariant neverFast, with --mbt in Quint 0.35.0-haven.4 and without it in 0.35.0.
+  const actions = async (runs: RecordedRuns): Promise<string[] | undefined> => {
+    const result = await withRecordedVeil(runs, () => verify(fixture("fan.qnt"), { main: "fanUnlimited", backend: "veil" }));
+    assert.deepEqual(result.verdicts.map(({ name, holds }) => [name, holds]), [["neverFast", false]]);
+    return result.verdicts[0]?.counterexample?.map((step) => step.action);
+  };
+  const args = "--invariant neverFast";
+  assert.deepEqual(await actions({ args, mbt: "haven.4/fanUnlimited-neverFast", plain: "fanUnlimited-neverFast" }), ["init", "step(s = Fast, who = bob)"]);
+  assert.deepEqual(await actions({ args, plain: "fanUnlimited-neverFast" }), ["init", "step"]);
+});
+
+test("verify checks a model without the action names where Quint refuses them for a nondet of a polymorphic type", { timeout: 60_000 }, async () => {
+  // polymorphic.qnt: --invariant belowTwo, which Quint 0.35.0-haven.4 refuses with --mbt and checks without it.
+  const runs = { args: "--invariant belowTwo", mbt: "haven.4/polymorphic-belowTwo-refused", plain: "haven.4/polymorphic-belowTwo" };
+  const result = await withRecordedVeil(runs, () => verify(fixture("polymorphic.qnt"), { backend: "veil" }));
+  assert.deepEqual(result.verdicts.map(({ name, holds }) => [name, holds]), [["belowTwo", false]]);
+  assert.deepEqual(result.verdicts[0]?.counterexample, [
+    { action: "init", state: { n: "0" } },
+    { action: "step", state: { n: "1" } },
+    { action: "step", state: { n: "2" } },
+  ]);
+});
+
 test("generated blocks are replaced in place, and a stale document fails a check", async () => {
   const text = "# Doc\n\n<!-- mves:begin chart -->\nold\n<!-- mves:end chart -->\n\nProse stays.\n";
   assert.equal(replaceBlock(text, "chart", "new\n"), "# Doc\n\n<!-- mves:begin chart -->\nnew\n<!-- mves:end chart -->\n\nProse stays.\n");
@@ -855,6 +1027,8 @@ test("the evidence table states the scope and each property's meaning and result
   assert.match(table, /^Module `airlockDesign`: 8 reachable states and 48 transitions, all explored\.$/m);
   assert.match(table, /^\| `neverBothOpen` \| invariant \| holds \| The two doors are never open together\. \|$/m);
   assert.match(table, /^\| `outerDoorOpens` \| observation \| never reached \|  \|$/m);
+  // Veil counts the states but not the transitions.
+  assert.match(evidenceTable({ spec: "counters.qnt", main: "pair", ok: true, states: 4, verdicts: [] }), /^Module `pair`: 4 reachable states, all explored\.$/m);
 });
 
 test("describe lists each instance of a module under its own name", { timeout: 60_000 }, async () => {
@@ -905,7 +1079,7 @@ test("the command line copies the starter and the skill, and refuses to overwrit
 
     const help = run(dir, "--help");
     assert.deepEqual([help.status, /mves-check <command>/.test(help.stdout)], [0, true]);
-    assert.match(help.stdout, /^Exit codes:\n {2}0 .*\n.*\n {2}1 .*\n.*\n {2}2 {3}An error: a mistake in the arguments, a missing file, a failure of Quint or Java, or, with --check,\n {6}a document that is out of date\./m);
+    assert.match(help.stdout, /^Exit codes:\n {2}0 .*\n.*\n {2}1 .*\n.*\n {2}2 {3}An error: a mistake in the arguments, a missing file, a failure of Quint, Java or Veil, or, with --check,\n {6}a document that is out of date\./m);
     assert.equal(run(dir, "verify").status, 2);
   } finally {
     await rm(dir, { recursive: true });
@@ -933,6 +1107,7 @@ test("the command line rejects a wrong argument with one line on stderr and exit
   rejected(/--vars: count is not a variable of pair\. Its variables are: a::count, b::count\./, "chart", spec, "--main", "pair", "--vars", "count");
   rejected(/--expect-violation: reachesTwo is an observation/, "verify", spec, "--main", "ticker", "--expect-violation", "reachesTwo");
   rejected(/--expect-violation: ticker has no invariant or temporal property nosuch/, "verify", spec, "--main", "ticker", "--expect-violation", "nosuch");
+  rejected(/--backend must be tlc or veil, not "java"/, "verify", spec, "--main", "ticker", "--backend", "java");
   rejected(/--check needs --file/, "verify", spec, "--main", "ticker", "--check");
   rejected(/--check needs --file/, "chart", spec, "--main", "ticker", "--check");
 });

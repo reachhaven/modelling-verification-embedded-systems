@@ -1,0 +1,9 @@
+{
+  "message": "Argument error",
+  "errors": [
+    {
+      "explanation": "[QNT404] Name 'noSuchInvariant' not found (given with --invariant)",
+      "locs": []
+    }
+  ]
+}

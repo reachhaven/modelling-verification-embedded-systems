@@ -10,13 +10,16 @@ import { describe } from "./quint.ts";
 import type { SpecInfo } from "./quint.ts";
 import { simulate } from "./simulate.ts";
 import { formatCounterexample, verify } from "./verify.ts";
-import type { VerifyOptions } from "./verify.ts";
+import type { Backend, VerifyOptions } from "./verify.ts";
 
 const help = `mves-check <command>
 
-  verify <spec.qnt> [--main M] [--temporal a,b] [--expect-violation NAME] [--file doc.md] [--check]
-      Check every invariant and observation of the model exhaustively with TLC (needs Java 21 or later),
-      and print the property table and a counterexample for each violated property.
+  verify <spec.qnt> [--main M] [--temporal a,b] [--expect-violation NAME] [--backend tlc|veil]
+                    [--file doc.md] [--check]
+      Check every invariant and observation of the model exhaustively, and print the property table and a
+      counterexample for each violated property. The model checker is TLC (needs Java 21 or later), or with
+      --backend veil, Veil's (Linux and macOS; Quint installs it at the first use, which takes minutes).
+      With Quint 0.35.0, Veil reports no transitions and no action names.
       With --expect-violation, check only that invariant or temporal property, and succeed only if it is violated.
       With --file, also write the property table into the block "properties" of that Markdown file.
       With --check, change nothing and fail if the file is out of date.
@@ -39,7 +42,7 @@ Exit codes:
       or, with --expect-violation, the named property is violated.
   1   For verify: a property is violated or an observation is never reached,
       or, with --expect-violation, the named property holds.
-  2   An error: a mistake in the arguments, a missing file, a failure of Quint or Java, or, with --check,
+  2   An error: a mistake in the arguments, a missing file, a failure of Quint, Java or Veil, or, with --check,
       a document that is out of date. Then the exit code says nothing about the properties.
 `;
 
@@ -62,6 +65,13 @@ function positiveInteger(option: string, value: string | undefined): number | un
     throw new Error(`--${option} must be a positive integer, not "${value}".`);
   }
   return Number(value);
+}
+
+/** The model checker that `--backend` names, if given. */
+function backend(value: string | undefined): { backend?: Backend } {
+  if (value === undefined) return {};
+  if (value !== "tlc" && value !== "veil") throw new Error(`--backend must be tlc or veil, not "${value}".`);
+  return { backend: value };
 }
 
 /** Fails unless each name is a variable of the module, by the name a trace gives it. */
@@ -121,6 +131,7 @@ async function main(argv: string[]): Promise<number> {
       main: { type: "string" },
       temporal: { type: "string" },
       "expect-violation": { type: "string" },
+      backend: { type: "string" },
       vars: { type: "string" },
       traces: { type: "string" },
       "max-steps": { type: "string" },
@@ -143,11 +154,12 @@ async function main(argv: string[]): Promise<number> {
   const main = values.main ? { main: values.main } : {};
 
   if (command === "verify") {
+    const checker = backend(values.backend);
     const temporal = list(values.temporal);
     const expected = values["expect-violation"];
     const options = expected === undefined ? { temporal } : expectViolation(await describe(target, values.main), expected, temporal);
     const file = await documentFile(values.file, values.check, ["properties"]);
-    const result = await verify(target, { ...main, ...options });
+    const result = await verify(target, { ...main, ...options, ...checker });
     const table = evidenceTable(result);
     console.log(table);
     for (const verdict of result.verdicts) {

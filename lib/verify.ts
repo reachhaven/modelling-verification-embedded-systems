@@ -1,18 +1,33 @@
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { describe, failure, freePort, runQuint, withTempDir } from "./quint.ts";
-import type { Declared, SpecInfo } from "./quint.ts";
+import { readable } from "./chart.ts";
+import { ACTION_TAKEN, NONDET_PICKS, fromItf, isRecord, parseTrace } from "./itf.ts";
+import { describe, failure, freePort, parseErrorText, readJson, runQuint, withTempDir } from "./quint.ts";
+import type { Declared, ParseError, SpecInfo } from "./quint.ts";
 
 /**
- * One state of a counterexample, as TLC printed it, with the model's variants written as Quint writes them:
- * `Busy("a")` and `Idle`, not `[Busy |-> "a"]` and `[Idle |-> [tag |-> "UNIT"]]`. For reading, not for parsing.
+ * One state of a counterexample, for reading, not for parsing. TLC's values are written as TLC prints them, with the
+ * model's variants written as Quint writes them: `Busy("a")` and `Idle`, not `[Busy |-> "a"]` and
+ * `[Idle |-> [tag |-> "UNIT"]]`. Veil's values are written as `readable` writes them: `Busy(a)` and `Idle`.
  */
 export interface CounterexampleStep {
-  /** The action that led here, with its arguments, or `init`, or `stuttering` for a state that repeats for ever. */
+  /**
+   * The action that led here, or `init`, or `stuttering` for a state that repeats for ever, or `back to state N` where
+   * the behaviour returns to an earlier state for ever. TLC names the action that made the step, with its arguments:
+   * `setSpeed("ann", Fast)`. Veil names the action as `quint run --mbt` records it, the first action entered after
+   * the step's last choice among the alternatives of an `any`, or `step` where it makes no such choice, and adds what
+   * the step's `nondet`s picked, by name, as `readable` writes it: `openInner`, or `step(s = Fast, who = bob)` for a
+   * `step` that picks `s` and `who` and then calls `setSpeed(who, s)`. Where Veil names no action, in a counterexample
+   * to a temporal property, with a Quint without `quint verify --mbt`, or for a model that Quint checks without it
+   * (see `VerifyOptions.backend`), each step after the first is `step`, the action of the module that every step takes.
+   */
   action: string;
   /** Each variable's value. */
   state: Record<string, string>;
 }
+
+/** The model checker that `verify` runs through Quint. */
+export type Backend = "tlc" | "veil";
 
 export interface Verdict {
   name: string;
@@ -31,9 +46,12 @@ export interface Verification {
   ok: boolean;
   /** Distinct reachable states. Present when the whole state space was explored. */
   states?: number;
-  /** Steps out of reachable states, one per enabled action instance. Present when the whole state space was explored. */
+  /**
+   * Steps out of reachable states, one per enabled action instance. TLC counts a step once more for each further
+   * disjunct of its guard that holds, so it can count more than Veil. Present when the whole state space was explored.
+   */
   transitions?: number;
-  /** Length of the longest shortest path from the initial state. */
+  /** Length of the longest shortest path from the initial state, counted in states as TLC with one worker counts it. */
   depth?: number;
   verdicts: Verdict[];
 }
@@ -50,15 +68,28 @@ export interface VerifyOptions {
    * observations of the module itself in one run; an observation of a named instance (`a::name`) takes a run of its own.
    */
   observations?: boolean;
+  /**
+   * The model checker. Defaults to `tlc`, which needs Java 21 or later. `veil` runs Veil's model checker, which Quint
+   * installs in `~/.quint/veil` at its first use, on Linux and macOS only. Veil reports no numbers for a run of a
+   * temporal property alone, and names no action in a counterexample to one. Quint 0.35.0 also leaves out the
+   * transitions, the depth and the action names of the other runs. The release 0.35.0-haven.4 of the fork
+   * reachhaven/quint reports them, except the action names of a model whose `init` or `step` reaches a `nondet` of a
+   * polymorphic type, such as `nondet picked = choices.oneOf()` in an action `tick(choices)` whose parameter has no type.
+   */
+  backend?: Backend;
 }
 
-export interface TlcReport {
+/** What one run of the model checker found. */
+export interface Report {
   violated: boolean;
   states?: number;
   transitions?: number;
   depth?: number;
   counterexample: CounterexampleStep[];
 }
+
+/** A run of the model checker: what it found, and which of the module's own observations it reached. */
+type Run = Report & { reached: string[] };
 
 /**
  * Walks a value as TLC prints it and calls `visit` with the index and the nesting depth of each character outside a
@@ -149,18 +180,23 @@ function formatArguments(text: string, variants: ReadonlySet<string>): string {
     .join(", ");
 }
 
-function shortName(tlaName: string, known: string[]): string {
+/**
+ * The name the module gives a variable or an action that the model checker calls `native`: `holder` for TLC's
+ * `leaseDesign_lease_holder` and for Veil's `leaseDesign::lease::holder`, whose parts TLC joins with `_`.
+ */
+function shortName(native: string, known: string[], separator = "_"): string {
+  const spelled = (name: string): string => name.replaceAll("::", separator);
   const hit = known
-    .filter((name) => tlaName === name.replaceAll("::", "_") || tlaName.endsWith("_" + name.replaceAll("::", "_")))
+    .filter((name) => native === spelled(name) || native.endsWith(separator + spelled(name)))
     .sort((a, b) => b.length - a.length)[0];
-  return hit ?? tlaName;
+  return hit ?? native;
 }
 
 /**
  * Reads the parts of TLC's report that this package relies on. Without `variants`, only variants without a value are
  * written as Quint writes them. Exported for its tests.
  */
-export function parseTlc(output: string, info: Pick<SpecInfo, "variables" | "actions"> & Partial<Pick<SpecInfo, "variants">>): TlcReport {
+export function parseTlc(output: string, info: Pick<SpecInfo, "variables" | "actions"> & Partial<Pick<SpecInfo, "variants">>): Report {
   const lines = output.split(/\r?\n/);
   const variables = info.variables.map((entry) => entry.name);
   const actions = info.actions.map((entry) => entry.name);
@@ -218,6 +254,79 @@ export function parseTlc(output: string, info: Pick<SpecInfo, "variables" | "act
   };
 }
 
+/** Quint's words for why a run gave no verdict: its message, and each error with the place it refers to. */
+function reason(result: Record<string, unknown>): string {
+  const errors = Array.isArray(result.errors) ? result.errors : [];
+  const words = [
+    result.message,
+    ...errors.map((error) =>
+      isRecord(error) && typeof error.explanation === "string"
+        ? parseErrorText({ explanation: error.explanation, locs: error.locs as ParseError["locs"] })
+        : error,
+    ),
+  ].filter((word): word is string => typeof word === "string" && word !== "");
+  return words.length ? words.join("\n") : `Quint reports the status ${JSON.stringify(result.status)}`;
+}
+
+/**
+ * The steps of Veil's counterexample, an ITF trace. With `quint verify --mbt`, each state names the action that led
+ * to it and the values that its `nondet` choices picked, as `quint run --mbt` writes them. Its `loop`, when it has
+ * one, is the index of the state that its last state steps back to, for ever.
+ */
+function veilCounterexample(trace: unknown, info: Pick<SpecInfo, "variables" | "actions">, spec: string): CounterexampleStep[] {
+  if (!isRecord(trace) || !Array.isArray(trace.states)) throw new Error(`Veil found a violation in ${spec}, but Quint wrote no counterexample.`);
+  const variables = info.variables.map((entry) => entry.name);
+  const actions = info.actions.map((entry) => entry.name);
+  const named = trace.states.every((state) => isRecord(state) && typeof state[ACTION_TAKEN] === "string") ? parseTrace(trace, spec).steps : [];
+  const action = (index: number): string => {
+    const step = named[index];
+    if (index === 0 || step === undefined) return index === 0 ? "init" : "step";
+    const picks = Object.entries(step.picks).map(([name, value]) => `${name} = ${readable(value)}`);
+    return shortName(step.action, actions, "::") + (picks.length ? `(${picks.join(", ")})` : "");
+  };
+  const steps = trace.states.map(
+    (state: unknown, index): CounterexampleStep => ({
+      action: action(index),
+      state: Object.fromEntries(
+        Object.entries(isRecord(state) ? state : {})
+          .filter(([name]) => name !== "#meta" && name !== ACTION_TAKEN && name !== NONDET_PICKS)
+          .map(([name, value]) => [shortName(name, variables, "::"), readable(fromItf(value))]),
+      ),
+    }),
+  );
+  return typeof trace.loop === "number" ? [...steps, { action: `back to state ${trace.loop + 1}`, state: {} }] : steps;
+}
+
+/** What a run of `quint verify --backend veil` left: its exit code, and the JSON of the files `--out` and `--out-itf` name. */
+export interface VeilOutput {
+  code: number;
+  result: unknown;
+  trace: unknown;
+}
+
+/**
+ * Reads what `quint verify --backend veil` writes: the result that `--out` names and, after a violation, the
+ * counterexample that `--out-itf` names. Veil counts the states only where it explored all of them, after a run of
+ * invariants and observations without a violation, and a Quint that reports the transitions and the diameter there
+ * too. Exported for its tests.
+ */
+export function parseVeil({ code, result, trace }: VeilOutput, info: Pick<SpecInfo, "variables" | "actions">, spec: string): Run {
+  if (!isRecord(result)) throw new Error(`Cannot check ${spec} with Veil: Quint wrote no result.`);
+  const violated = result.status === "violation";
+  // Quint exits with 1 after a violation, and after a failure. A search for observations that fails after a run
+  // without a violation keeps that run's status, "ok", and adds a message.
+  if (!violated && (result.status !== "ok" || code !== 0)) throw new Error(`Cannot check ${spec} with Veil: ${reason(result)}`);
+  return {
+    violated,
+    ...(typeof result.exploredStates === "number" ? { states: result.exploredStates } : {}),
+    ...(typeof result.exploredTransitions === "number" ? { transitions: result.exploredTransitions } : {}),
+    // Veil's diameter counts the steps of the longest shortest path from an initial state, TLC's depth its states.
+    ...(typeof result.diameter === "number" ? { depth: result.diameter + 1 } : {}),
+    counterexample: violated ? veilCounterexample(trace, info, spec) : [],
+    reached: Array.isArray(result.reached) ? result.reached.filter((name): name is string => typeof name === "string") : [],
+  };
+}
+
 function doc(entries: Declared[], name: string): { doc?: string } {
   const text = entries.find((entry) => entry.name === name)?.doc;
   return text ? { doc: text } : {};
@@ -235,10 +344,77 @@ function observed(name: string, output: string): boolean | undefined {
   return undefined;
 }
 
+/** The module's own observations that a run of `quint verify --search-observations` reached, in TLC's output. */
+function observedNames(output: string): string[] {
+  return output.split(/\r?\n/).flatMap((line) => /^([\w:]+) was observed$/.exec(line)?.[1] ?? []);
+}
+
+/** What `verify` needs of one file it checks. */
+interface Target {
+  file: string;
+  spec: string;
+  info: SpecInfo;
+  /** A temporary directory for the checker's files. */
+  dir: string;
+}
+
+/** How `verify` runs one backend: the arguments every run of it takes, and one run with more arguments. */
+interface Checker {
+  args: string[];
+  check: (extra: string[]) => Promise<Run>;
+}
+
+async function tlc({ file, spec, info, dir }: Target): Promise<Checker> {
+  // One worker makes TLC search breadth-first, so a counterexample is a shortest one.
+  const config = join(dir, "tlc.json");
+  await writeFile(config, JSON.stringify({ workers: 1 }));
+  // Quint translates the model through a helper service on a fixed port. A port of our own lets several
+  // checks run at once, as test runners do, and running in `dir` keeps the service's files out of the project.
+  const endpoint = `localhost:${await freePort()}`;
+  const args = ["--main", info.main, "--backend", "tlc", "--tlc-config", config, "--server-endpoint", endpoint];
+  return {
+    args,
+    check: async (extra) => {
+      const run = await runQuint(["verify", file, ...args, ...extra], dir);
+      const report = parseTlc(run.output, info);
+      if (run.code !== 0 && !report.violated) throw failure(`Cannot check ${spec}`, run);
+      return { ...report, reached: observedNames(run.output) };
+    },
+  };
+}
+
+async function veil({ file, spec, info, dir }: Target): Promise<Checker> {
+  const args = ["--main", info.main, "--backend", "veil"];
+  // `--mbt` names the action of each step of a counterexample. Quint 0.35.0 has no such option and refuses it, in the
+  // words of the user's locale. Its help lists the options it has, by names that no locale translates.
+  let mbt = /^\s*--mbt\b/m.test((await runQuint(["verify", "--help"])).output);
+  let runs = 0;
+  const check = async (extra: string[]): Promise<Run> => {
+    // With `--out`, Quint prints nothing and writes its result into that file, and the counterexample into `--out-itf`.
+    runs++;
+    const result = join(dir, `result-${runs}.json`);
+    const trace = join(dir, `trace-${runs}.itf.json`);
+    const run = await runQuint(["verify", file, ...args, ...(mbt ? ["--mbt"] : []), ...extra, "--out", result, "--out-itf", trace], dir);
+    const written = await readJson(result);
+    if (written === undefined) throw failure(`Cannot check ${spec}`, run);
+    // Quint refuses `--mbt`, before Veil starts, for a model whose `init` or `step` reaches a `nondet` of a polymorphic
+    // type. That holds for every run of the model, so this run and the later ones check it without the option. Quint
+    // writes this refusal itself, in English in every locale, unlike the refusal of an option it does not have.
+    if (mbt && isRecord(written) && typeof written.message === "string" && written.message.startsWith("--mbt cannot write the picks of nondet ")) {
+      mbt = false;
+      return check(extra);
+    }
+    return parseVeil({ code: run.code, result: written, trace: await readJson(trace) }, info, spec);
+  };
+  return { args, check };
+}
+
+const backends: Record<Backend, (target: Target) => Promise<Checker>> = { tlc, veil };
+
 /**
- * Checks a Quint model exhaustively with TLC, through `quint verify --backend tlc`. The verdicts list every
- * requested property: the invariants, then the observations, then the temporal properties.
- * Needs Java 21 or later. The first run downloads the model checker.
+ * Checks a Quint model exhaustively, through `quint verify`, with TLC or with Veil (see `VerifyOptions.backend`).
+ * The verdicts list every requested property: the invariants, then the observations, then the temporal properties.
+ * TLC needs Java 21 or later, and its first run downloads the model checker.
  */
 export async function verify(spec: string, options: VerifyOptions = {}): Promise<Verification> {
   const file = resolve(spec);
@@ -252,21 +428,10 @@ export async function verify(spec: string, options: VerifyOptions = {}): Promise
   const own = observations.filter((name) => !qualified.has(name));
 
   return withTempDir(async (dir) => {
-    // One worker makes TLC search breadth-first, so a counterexample is a shortest one.
-    const config = join(dir, "tlc.json");
-    await writeFile(config, JSON.stringify({ workers: 1 }));
-    // Quint translates the model through a helper service on a fixed port. A port of our own lets several
-    // checks run at once, as test runners do, and running in `dir` keeps the service's files out of the project.
-    const endpoint = `localhost:${await freePort()}`;
-    const common = ["--main", info.main, "--backend", "tlc", "--tlc-config", config, "--server-endpoint", endpoint];
-    const check = async (extra: string[]): Promise<{ report: TlcReport; output: string }> => {
-      const run = await runQuint(["verify", file, ...common, ...extra], dir);
-      const report = parseTlc(run.output, info);
-      if (run.code !== 0 && !report.violated) throw failure(`Cannot check ${spec}`, run);
-      return { report, output: run.output };
-    };
+    const { args, check } = await backends[options.backend ?? "tlc"]({ file, spec, info, dir });
     const search = async (name: string): Promise<boolean> => {
-      const run = await runQuint(["verify", file, ...common, "--no-invariant", "--observation", name], dir);
+      // Without `--out`, so that Quint prints whether it reached the observation.
+      const run = await runQuint(["verify", file, ...args, "--no-invariant", "--observation", name], dir);
       const reached = observed(name, run.output);
       if (reached === undefined) throw failure(`Cannot search ${spec} for the observation ${name}`, run);
       return reached;
@@ -278,30 +443,30 @@ export async function verify(spec: string, options: VerifyOptions = {}): Promise
     let states: number | undefined;
     let transitions: number | undefined;
     let depth: number | undefined;
-    const measure = (report: TlcReport): void => {
+    const measure = (report: Report): void => {
       states ??= report.states;
       transitions ??= report.transitions;
       depth ??= report.depth;
     };
-    // The output in which Quint says which of the module's own observations it reached.
-    let searched = "";
+    // The module's own observations that Quint reached.
+    let reached: string[] = [];
 
     // Without invariants and without observations of the module's own, this run would check nothing. It is left out
-    // when a temporal property is checked, whose run explores the same states and gives their numbers, unless TLC
-    // stops at a violation first: it checks `always(p)` like an invariant. The numbers are then missing, as they are
-    // after a violated invariant that no observation run follows.
+    // when a temporal property is checked, whose run explores the same states. TLC gives their numbers, unless it
+    // stops at a violation first: it checks `always(p)` like an invariant. Veil does not give them. The numbers are
+    // then missing, as they are after a violated invariant that no observation run follows.
     if (invariants.length || own.length || !temporal.length) {
       const main = await check([...invariantArgs(invariants), ...(own.length ? ["--search-observations"] : [])]);
-      measure(main.report);
-      searched = main.output;
+      measure(main);
+      reached = main.reached;
 
-      if (!main.report.violated) {
+      if (!main.violated) {
         for (const name of invariants) verdicts.push({ name, kind: "invariant", holds: true, ...doc(info.invariants, name) });
       } else {
         // TLC checks the invariants as one conjunction and stops at the first state that breaks it.
-        // Checking each alone names the broken ones and gives each its own shortest counterexample.
+        // Checking each alone names the broken ones and gives each its own counterexample, a shortest one with TLC.
         for (const name of invariants) {
-          const { report } = invariants.length === 1 ? main : await check(invariantArgs([name]));
+          const report = invariants.length === 1 ? main : await check(invariantArgs([name]));
           verdicts.push({
             name,
             kind: "invariant",
@@ -312,20 +477,20 @@ export async function verify(spec: string, options: VerifyOptions = {}): Promise
         }
         // Quint searches for observations only after a run without a violation, so they get a run of their own.
         if (own.length) {
-          const { report, output } = await check(["--no-invariant", "--search-observations"]);
-          measure(report);
-          searched = output;
+          const run = await check(["--no-invariant", "--search-observations"]);
+          measure(run);
+          reached = run.reached;
         }
       }
     }
 
     for (const name of observations) {
-      const holds = qualified.has(name) ? await search(name) : searched.split(/\r?\n/).includes(`${name} was observed`);
+      const holds = qualified.has(name) ? await search(name) : reached.includes(name);
       verdicts.push({ name, kind: "observation", holds, ...doc(info.observations, name) });
     }
 
     for (const name of temporal) {
-      const { report } = await check(["--no-invariant", "--temporal", name]);
+      const report = await check(["--no-invariant", "--temporal", name]);
       measure(report);
       verdicts.push({
         name,

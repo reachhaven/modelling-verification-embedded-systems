@@ -1,0 +1,8 @@
+{
+  "status": "violation",
+  "violated": [
+    "alwaysBelowTwo"
+  ],
+  "message": "found a counterexample",
+  "errors": []
+}

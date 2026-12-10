@@ -59,10 +59,11 @@ export async function updateDocument(
 export function evidenceTable(result: Verification): string {
   const outcome = (kind: string, holds: boolean): string =>
     kind === "observation" ? (holds ? "reached" : "never reached") : holds ? "holds" : "violated";
+  const transitions = result.transitions === undefined ? "" : ` and ${result.transitions} transitions`;
   const scope =
     result.states === undefined
       ? `Module \`${result.main}\`.`
-      : `Module \`${result.main}\`: ${result.states} reachable states and ${result.transitions} transitions, all explored.`;
+      : `Module \`${result.main}\`: ${result.states} reachable states${transitions}, all explored.`;
   return [
     scope,
     "",

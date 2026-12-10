@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "exploredStates": 4,
+  "exploredTransitions": 4,
+  "diameter": 3,
+  "reached": [
+    "equal"
+  ],
+  "errors": []
+}

@@ -2,7 +2,7 @@
 name: model-workflows
 description: Model a stateful TypeScript feature as a transition system in Quint, check its rules exhaustively with the TLC model checker, replay the model's traces against the real code, and generate the state chart for the docs. Use when a change touches a lifecycle, a multi-step user flow, retries, expiry, or the order of steps between several actors, or when asked to "model this", "verify this flow", "prove this invariant", "can these steps happen in a bad order", or to document states and transitions.
 license: MIT
-compatibility: Needs Node.js 22.18 or later and the npm packages @reachhaven/mves-check and @informalsystems/quint 0.35. Exhaustive checks need Java 21 or later and download the model checker on first use.
+compatibility: Needs Node.js 22.18 or later and the npm packages @reachhaven/mves-check and @informalsystems/quint 0.35. Exhaustive checks need Java 21 or later and download the model checker on first use, or, with --backend veil, Linux or macOS, where Quint installs Veil on first use.
 ---
 
 # Model a workflow, check it, and tie it to the code
@@ -55,7 +55,7 @@ Name TypeScript files that tests run `.mts` (and `.test.mts`), as the starter do
 
    A check that was never seen failing proves nothing.
 
-6. **Tie the model to the code** with a test in the project's own test runner. Read [conformance testing](references/conformance.md). In short: `simulate` produces traces of the model, a driver maps each model action to a call of the real code, and `replay` compares what the code shows with what the model says after every step. Assert that the traces cover the states and transitions that `verify` counted. When generating the walks is slow, keep the reduced walks in the repository with `storedWalks`. Then break the code on purpose once and confirm the test catches it.
+6. **Tie the model to the code** with a test in the project's own test runner. Read [conformance testing](references/conformance.md). In short: `simulate` produces traces of the model, a driver maps each model action to a call of the real code, and `replay` compares what the code shows with what the model says after every step. Assert that the traces cover the states and transitions that `verify` counted with TLC (Veil in Quint 0.35.0 counts no transitions). When generating the walks is slow, keep the reduced walks in the repository with `storedWalks`. Then break the code on purpose once and confirm the test catches it.
 
 7. **Generate the documentation.** Put the property table, a state chart and a transition table into the docs between `<!-- mves:begin NAME -->` and `<!-- mves:end NAME -->` lines (the blocks `properties`, `chart` and `transitions`), from the test (`evidenceTable`, `stateChart`, `transitionTable`) or with
 

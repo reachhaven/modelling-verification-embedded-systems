@@ -1,0 +1,8 @@
+{
+  "status": "violation",
+  "violated": [
+    "neverBothOpen"
+  ],
+  "message": "found a counterexample",
+  "errors": []
+}

@@ -30,10 +30,11 @@ export interface Trace {
   itf?: ItfDocument;
 }
 
-const ACTION = "mbt::actionTaken";
-const PICKS = "mbt::nondetPicks";
+/** The fields of an ITF state in which `quint run --mbt` writes the action of the step and the values it picked. */
+export const ACTION_TAKEN = "mbt::actionTaken";
+export const NONDET_PICKS = "mbt::nondetPicks";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -100,19 +101,19 @@ export function parseTrace(json: unknown, source: string): Trace {
   if (!isRecord(json) || !Array.isArray(json.states)) throw new Error(`${source} is not an ITF trace`);
   const itf = json as ItfDocument;
   const states = itf.states;
-  const variables = Object.keys(states[0] ?? {}).filter((key) => key !== "#meta" && key !== ACTION && key !== PICKS);
+  const variables = Object.keys(states[0] ?? {}).filter((key) => key !== "#meta" && key !== ACTION_TAKEN && key !== NONDET_PICKS);
   const names = variableNames(variables);
   const steps = states.map((raw, index): Step => {
-    if (typeof raw[ACTION] !== "string") {
+    if (typeof raw[ACTION_TAKEN] !== "string") {
       throw new Error(`${source} has no action names. Generate traces with \`quint run --mbt\`.`);
     }
     // Each pick is an option: `Some(value)` for a choice this step made, `None` for one it did not.
     const picks: Record<string, unknown> = {};
-    for (const [name, option] of Object.entries(isRecord(raw[PICKS]) ? raw[PICKS] : {})) {
+    for (const [name, option] of Object.entries(isRecord(raw[NONDET_PICKS]) ? raw[NONDET_PICKS] : {})) {
       if (isRecord(option) && option.tag === "Some") picks[name] = fromItf(option.value);
     }
     const state = Object.fromEntries(variables.map((name) => [names.get(name) ?? name, fromItf(raw[name])]));
-    return { index, action: raw[ACTION], picks, state };
+    return { index, action: raw[ACTION_TAKEN], picks, state };
   });
   return { source, steps, itf };
 }

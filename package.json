@@ -1,7 +1,7 @@
 {
   "name": "@reachhaven/mves-check",
   "version": "0.1.0",
-  "description": "Model-check a Quint specification with TLC, replay its traces against your TypeScript code, and generate state charts for the docs. Ships an agent skill.",
+  "description": "Model-check a Quint specification with TLC or Veil, replay its traces against your TypeScript code, and generate state charts for the docs. Ships an agent skill.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -47,12 +47,12 @@
     "prepack": "npm run build:kit"
   },
   "peerDependencies": {
-    "@informalsystems/quint": "^0.35.0"
+    "@informalsystems/quint": "^0.35.0-0"
   },
   "devDependencies": {
     "@astrojs/markdown-remark": "^7.3.10",
     "@astrojs/starlight": "^0.43.2",
-    "@informalsystems/quint": "^0.35.0",
+    "@informalsystems/quint": "https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.4/informalsystems-quint-0.35.0-haven.4.tgz",
     "@playwright/test": "^1.65.1",
     "@types/node": "^24",
     "astro": "^7.4.13",

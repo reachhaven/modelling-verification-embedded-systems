@@ -1,7 +1,7 @@
 export { describe } from "./quint.ts";
 export type { Declared, SpecInfo } from "./quint.ts";
 export { formatCounterexample, verify } from "./verify.ts";
-export type { CounterexampleStep, Verdict, Verification, VerifyOptions } from "./verify.ts";
+export type { Backend, CounterexampleStep, Verdict, Verification, VerifyOptions } from "./verify.ts";
 export { simulate } from "./simulate.ts";
 export type { SimulateOptions } from "./simulate.ts";
 export { coverage, fromItf, parseTrace, reduce } from "./itf.ts";

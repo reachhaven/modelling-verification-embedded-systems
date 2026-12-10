@@ -1,0 +1,4 @@
+{
+  "message": "--mbt cannot write the picks of nondet picked in action tick: Quint infers a polymorphic type for picked, and the Veil backend reads each pick at the type of its nondet",
+  "errors": []
+}

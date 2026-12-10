@@ -113,7 +113,8 @@ function variantNames(type: unknown, found: Set<string>): void {
   for (const inner of Object.values(type)) variantNames(inner, found);
 }
 
-interface ParseError {
+/** An error as Quint writes it into a JSON file. */
+export interface ParseError {
   explanation: string;
   locs?: { source: string; start: { line: number; col: number } }[];
 }
@@ -123,10 +124,18 @@ interface ParseResult {
   errors?: ParseError[];
 }
 
-/** Quint's message for a parse error, after the place it refers to as `file:line:column`, counted from 1. */
-function parseErrorText(error: ParseError): string {
+/** Quint's message for an error, after the place it refers to as `file:line:column`, counted from 1. */
+export function parseErrorText(error: ParseError): string {
   const place = error.locs?.[0];
   return place ? `${place.source}:${place.start.line + 1}:${place.start.col + 1}: ${error.explanation}` : error.explanation;
+}
+
+/** The JSON in a file that Quint wrote, or undefined when there is no such file. */
+export function readJson(path: string): Promise<unknown> {
+  return readFile(path, "utf8").then(
+    (text) => JSON.parse(text) as unknown,
+    () => undefined,
+  );
 }
 
 /** Runs `quint parse`, which writes the parsed modules, or its errors, into a JSON file. */
@@ -134,10 +143,7 @@ async function parse(spec: string): Promise<{ name: string; declarations: Parsed
   return withTempDir(async (dir) => {
     const out = join(dir, "spec.json");
     const run = await runQuint(["parse", resolve(spec), "--out", out]);
-    const result = await readFile(out, "utf8").then(
-      (text) => JSON.parse(text) as ParseResult,
-      () => undefined,
-    );
+    const result = (await readJson(out)) as ParseResult | undefined;
     if (run.code === 0 && result?.modules) return result.modules;
     if (result?.errors?.length) throw new Error(`Cannot parse ${spec}:\n${result.errors.map(parseErrorText).join("\n")}`);
     throw failure(`Cannot parse ${spec}`, run);

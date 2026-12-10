@@ -1,0 +1,8 @@
+{
+  "status": "violation",
+  "violated": [
+    "neverFast"
+  ],
+  "message": "found a counterexample",
+  "errors": []
+}

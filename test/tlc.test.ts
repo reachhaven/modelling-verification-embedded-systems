@@ -1,5 +1,5 @@
-// Tests that run the TLC model checker on the models in fixtures/. Each run of the model checker takes about 45 seconds
-// and needs Java 21 or later.
+// Tests that run the TLC model checker on the models in fixtures/. Each run of the model checker takes 13 to 21 seconds
+// on a machine with 10 cores, and needs Java 21 or later.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { verify } from "@reachhaven/mves-check";
 
 const spec = fileURLToPath(new URL("./fixtures/counters.qnt", import.meta.url));
 const fan = fileURLToPath(new URL("./fixtures/fan.qnt", import.meta.url));
+const builtins = fileURLToPath(new URL("./fixtures/builtins.qnt", import.meta.url));
 const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const summary = (verdicts: { name: string; kind: string; holds: boolean }[]) => verdicts.map(({ name, kind, holds }) => [name, kind, holds]);
 
@@ -40,6 +41,16 @@ test("when an invariant fails, verify still searches the observations", { timeou
     [{ n: "0" }, { n: "1" }, { n: "2" }],
   );
   assert.equal(result.states, 3, "the observation run explores the whole model");
+});
+
+test("verify with TLC checks a model that uses the built-ins Quint 0.35.0-haven.4 defines for Apalache and TLC", { timeout: 600_000 }, async () => {
+  const result = await verify(builtins, { backend: "tlc" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(summary(result.verdicts), [
+    ["builtinsHold", "invariant", true],
+    ["reachesTwo", "observation", true],
+  ]);
+  assert.deepEqual([result.states, result.transitions, result.depth], [3, 9, 2]);
 });
 
 /** Runs the command line and returns its exit code and output, also when the exit code is not 0. */
