@@ -1,6 +1,6 @@
 {
   "name": "@reachhaven/mves-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Model-check a Quint specification with TLC or Veil, replay its traces against your TypeScript code, and generate state charts for the docs. Ships an agent skill.",
   "type": "module",
   "license": "MIT",
